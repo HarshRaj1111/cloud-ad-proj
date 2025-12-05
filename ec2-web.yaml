@@ -1,0 +1,98 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Simple EC2 web server using CloudFormation (default VPC)
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: "cf-ec2-web"
+    Description: Prefix for resource naming
+
+  KeyPairName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: Name of an existing EC2 KeyPair to enable SSH access
+
+  InstanceType:
+    Type: String
+    Default: "t2.micro"
+    AllowedValues:
+      - t2.micro
+      - t2.small
+      - t3.micro
+      - t3.small
+    Description: EC2 instance type for the web server
+
+  SSHLocation:
+    Type: String
+    Default: "0.0.0.0/0"
+    Description: CIDR allowed to SSH into the instance (e.g. your_ip/32)
+
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+    Description: Latest Amazon Linux 2023 AMI from SSM
+
+Resources:
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP and SSH
+      # No VpcId here -> it will use the default VPC automatically
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SSHLocation
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-sg-web"
+
+  WebServerInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyPairName
+      # No SubnetId here -> it will go to the default subnet
+      SecurityGroupIds:
+        - !Ref WebSecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-web-server"
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          yum update -y || dnf update -y
+          dnf install -y nginx || yum install -y nginx
+          systemctl enable nginx
+
+          cat > /usr/share/nginx/html/index.html << 'EOF'
+          <html>
+            <head>
+              <title>CloudFormation EC2 Web Server</title>
+            </head>
+            <body>
+              <h1>It works! 🚀</h1>
+              <p>This page is served from an EC2 instance created by a CloudFormation stack.</p>
+              <p>Stack: ${ProjectName}</p>
+            </body>
+          </html>
+          EOF
+
+          systemctl restart nginx
+
+Outputs:
+  InstanceId:
+    Description: EC2 Instance ID
+    Value: !Ref WebServerInstance
+
+  InstancePublicIP:
+    Description: Public IP of the web server
+    Value: !GetAtt WebServerInstance.PublicIp
+
+  InstanceURL:
+    Description: HTTP URL of the web server
+    Value: !Sub "http://${WebServerInstance.PublicDnsName}"

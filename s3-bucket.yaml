@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "My first CloudFormation stack: one S3 bucket"
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Name for the S3 bucket
+    AllowedPattern: "^[a-z0-9.-]+$"
+    MinLength: 3
+    MaxLength: 63
+
+Resources:
+    MyBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - Key: Project
+          Value: CloudFormationLearning
+
+
+Outputs:
+  BucketNameOutput:
+    Description: "The name of the created bucket"
+    Value: !Ref MyBucket
